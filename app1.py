@@ -21,41 +21,51 @@ import shutil
 # Check if Tesseract is in the system path first
 if shutil.which("tesseract") is None:
     # Only if it's NOT found (likely your local Windows machine), set the path
-    pytesseract.pytesseract.tesseract_cmd = r'C:\Program Files\Tesseract-OCR\tesseract.exe'
+   pytesseract.pytesseract.tesseract_cmd = r"C:\Program Files\Tesseract-OCR\tesseract.exe"
 # Paths
 MODEL_PATH = "models/fraud_model.pkl"
 SCALER_PATH = "models/fraud_scaler.pkl"
 #pytesseract.pytesseract.tesseract_cmd = r"C:\Program Files\Tesseract-OCR\tesseract.exe"
 
-st.set_page_config(page_title="Invoice Fraud Detection", layout="wide", page_icon="🚨")
+st.set_page_config(
+    page_title="Invoice Fraud Detection System",
+    page_icon="🛡️",
+    layout="wide",
+    initial_sidebar_state="expanded"
+)
 
 # Custom CSS
+
 st.markdown("""
-    <style>
-    .fraud-alert {
-        background-color: #ffebee;
-        padding: 20px;
-        border-radius: 10px;
-        border-left: 5px solid #f44336;
-    }
-    .safe-alert {
-        background-color: #e8f5e9;
-        padding: 20px;
-        border-radius: 10px;
-        border-left: 5px solid #4caf50;
-    }
-    .ocr-box {
-        background-color: #f5f5f5;
-        padding: 15px;
-        border-radius: 5px;
-        border: 1px solid #ddd;
-    }
-    </style>
+<style>
+.stApp {
+    background: linear-gradient(135deg, #F1F5F9, #E8EEF7);
+    color: #1E293B;
+}
+
+[data-testid="stMetric"] {
+    background-color: white;
+    padding: 20px;
+    border-radius: 12px;
+    border: 1px solid #E2E8F0;
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.05);
+}
+</style>
+""", unsafe_allow_html=True)
+st.markdown("---")
+st.markdown("""
+<div style="text-align: center; width: 100%; padding: 15px 0 20px 0;">
+    <h1 style="color: #12345A; font-size: 38px; text-align: center;">
+        🛡️ Invoice Fraud Detection System
+    </h1>
+    <p style="color: #64748B; font-size: 17px; text-align: center; margin: 0;">
+        AI-Powered Invoice Analysis & Risk Detection
+    </p>
+</div>
 """, unsafe_allow_html=True)
 
-st.title("🚨 Invoice Fraud Detection System")
-st.markdown("**Upload CSV or Extract from Invoice Images (OCR)**")
-st.markdown("---")
+
+
 
 # Load model
 @st.cache_resource
@@ -544,25 +554,85 @@ if input_method == "Upload CSV File":
             col5.metric("Avg Risk Score", f"{avg_risk:.1f}")
             
             st.markdown("---")
-            
+
+          
             # Detailed table
             st.subheader("🚩 Flagged Invoices")
+
             if total_anomalies > 0:
-                fraud_display = df[df['Anomaly'] == 1].sort_values('RiskScore', ascending=False)
-                display_cols = ['InvoiceID', 'InvoiceDateTime', 'VendorID', 'ItemCode',
-                               'Quantity', 'UnitPrice', 'InvoiceAmount',
-                               'FraudType', 'RiskLevel', 'RiskScore', 'FraudReasons']
-                st.dataframe(fraud_display[display_cols], use_container_width=True, height=400)
+                fraud_display = df[df['Anomaly'] == 1].sort_values(
+                    'RiskScore', ascending=False
+                )
                 
+                                # Top 5 Suspicious Vendors
+                st.markdown("### 🏢 Top 5 Suspicious Vendors")
+
+                vendor_counts = (
+                    fraud_display.groupby("VendorID")
+                    .size()
+                    .sort_values(ascending=False)
+                    .head(5)
+                )
+
+                st.bar_chart(vendor_counts)
+
+                # Fraud Analysis Charts
+                st.markdown("### 📊 Fraud Analysis Dashboard")
+
+                chart_col1, chart_col2 = st.columns(2)
+
+                with chart_col1:
+                    st.markdown("#### Risk Level Distribution")
+                    risk_counts = fraud_display["RiskLevel"].value_counts()
+                    risk_counts = risk_counts.reindex(
+                        ["Critical", "High", "Medium", "Low"],
+                        fill_value=0
+                    )
+                    st.bar_chart(risk_counts)
+
+                with chart_col2:
+                    st.markdown("#### Fraud Type Distribution")
+                    fraud_type_counts = fraud_display["FraudType"].value_counts()
+                    st.bar_chart(fraud_type_counts)
+
+                st.markdown("---")
+
+                st.bar_chart(vendor_counts)
+                                # Fraud Amount by Vendor
+                st.markdown("### 💰 Fraud Amount by Vendor")
+
+                vendor_amounts = (
+                    fraud_display.groupby("VendorID")["InvoiceAmount"]
+                    .sum()
+                    .sort_values(ascending=False)
+                    .head(5)
+                )
+
+                st.bar_chart(vendor_amounts)
+
+                # Detailed invoice table
+                display_cols = [
+                    'InvoiceID', 'InvoiceDateTime', 'VendorID', 'ItemCode',
+                    'Quantity', 'UnitPrice', 'InvoiceAmount',
+                    'FraudType', 'RiskLevel', 'RiskScore', 'FraudReasons'
+                ]
+
+                st.dataframe(
+                    fraud_display[display_cols],
+                    use_container_width=True,
+                    height=400
+                )
+
                 st.download_button(
                     "⬇️ Download Fraud Report",
                     data=fraud_display.to_csv(index=False),
                     file_name=f"fraud_report_{datetime.now().strftime('%Y%m%d_%H%M%S')}.csv",
                     mime="text/csv"
                 )
+
             else:
                 st.success("✅ No fraudulent invoices detected!")
-                
+
         except Exception as e:
             logger.error(f"Error: {e}")
             st.error(f"❌ Error: {str(e)}")
